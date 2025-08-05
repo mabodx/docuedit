@@ -24,3 +24,11 @@ class VersionConflictError(DocumentServiceError):
 class InvalidVersionError(DocumentServiceError):
     """无效版本号异常"""
     pass
+
+class PermissionDeniedError(DocumentServiceError):
+    """权限被拒绝异常"""
+    pass
+
+class InvalidUserIdError(DocumentServiceError):
+    """无效用户ID异常"""
+    pass

@@ -13,12 +13,12 @@ class TestConcurrentUpdate:
             # 创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "initial content"}
+                json={"content": "initial content", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             
             # 两个用户同时读取文档
-            read_response = await client.get(f"/documents/{doc_id}")
+            read_response = await client.get(f"/documents/{doc_id}?user_id=user_123")
             document = read_response.json()
             base_version = document["version"]
             
@@ -28,7 +28,8 @@ class TestConcurrentUpdate:
                     f"/documents/{doc_id}",
                     json={
                         "content": "content by user A",
-                        "base_version": base_version
+                        "base_version": base_version,
+                        "user_id": "user_123"
                     }
                 )
             
@@ -38,7 +39,8 @@ class TestConcurrentUpdate:
                     f"/documents/{doc_id}",
                     json={
                         "content": "content by user B",
-                        "base_version": base_version
+                        "base_version": base_version,
+                        "user_id": "user_123"
                     }
                 )
             
@@ -66,7 +68,7 @@ class TestConcurrentUpdate:
             # 创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "initial content"}
+                json={"content": "initial content", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             version = create_response.json()["version"]
@@ -76,7 +78,8 @@ class TestConcurrentUpdate:
                 f"/documents/{doc_id}",
                 json={
                     "content": "updated content 1",
-                    "base_version": version
+                    "base_version": version,
+                    "user_id": "user_123"
                 }
             )
             assert update1_response.status_code == 200
@@ -87,7 +90,8 @@ class TestConcurrentUpdate:
                 f"/documents/{doc_id}",
                 json={
                     "content": "updated content 2",
-                    "base_version": new_version
+                    "base_version": new_version,
+                    "user_id": "user_123"
                 }
             )
             assert update2_response.status_code == 200
@@ -101,7 +105,7 @@ class TestConcurrentUpdate:
             # 创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "initial content"}
+                json={"content": "initial content", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             base_version = create_response.json()["version"]
@@ -112,7 +116,8 @@ class TestConcurrentUpdate:
                     f"/documents/{doc_id}",
                     json={
                         "content": f"content by user {user_id}",
-                        "base_version": base_version
+                        "base_version": base_version,
+                        "user_id": "user_123"
                     }
                 )
             
@@ -142,14 +147,14 @@ class TestConcurrentUpdate:
             # 创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "initial content"}
+                json={"content": "initial content", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             version = create_response.json()["version"]
             
             # 同时进行读取和更新操作
             async def read_task():
-                return await client.get(f"/documents/{doc_id}")
+                return await client.get(f"/documents/{doc_id}?user_id=user_123")
             
             async def update_task():
                 await asyncio.sleep(0.05)  # 小延迟
@@ -157,7 +162,8 @@ class TestConcurrentUpdate:
                     f"/documents/{doc_id}",
                     json={
                         "content": "updated content",
-                        "base_version": version
+                        "base_version": version,
+                        "user_id": "user_123"
                     }
                 )
             
@@ -172,7 +178,7 @@ class TestConcurrentUpdate:
             assert update_result.status_code == 200
             
             # 验证最终状态
-            final_read = await client.get(f"/documents/{doc_id}")
+            final_read = await client.get(f"/documents/{doc_id}?user_id=user_123")
             assert final_read.status_code == 200
             assert final_read.json()["content"] == "updated content"
             assert final_read.json()["version"] == version + 1

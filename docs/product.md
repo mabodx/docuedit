@@ -3,10 +3,12 @@
 ## 1. 产品概述
 
 ### 1.1 产品目标
-构建一个简化的、基于内存的文档编辑服务后端，专注于实现乐观并发控制机制，确保多用户同时编辑文档时的数据一致性。
+构建一个简化的多用户文档编辑服务后端，支持基于用户ID的权限管理和版本控制，确保文档安全性和数据一致性。
 
 ### 1.2 核心价值
 - **数据一致性**: 通过版本控制机制防止并发编辑冲突
+- **简单权限**: 基于用户ID的简化权限管理
+- **协作高效**: 支持多用户协作和权限控制
 - **简单高效**: 内存存储，快速响应
 - **可扩展性**: 清晰的架构设计，便于后续功能扩展
 
@@ -18,7 +20,8 @@
 │   Client Layer  │    │  Service Layer  │    │  Storage Layer  │
 │                 │    │                 │    │                 │
 │ - API Client    │◄──►│ - DocumentService│◄──►│ - DocumentStore │
-│ - Web Interface │    │ - VersionManager│    │ - In-Memory DB  │
+│ - Web Interface │    │ - VersionManager│    │ - PermissionStore│
+│ - Mobile App    │    │ - PermissionMgr │    │ - In-Memory DB  │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
@@ -27,9 +30,9 @@
 #### 2.2.1 DocumentService (服务层)
 - **职责**: 处理文档的CRUD操作
 - **核心方法**:
-  - `create_document(content: str) -> Document`
-  - `read_document(doc_id: str) -> Document`
-  - `update_document(doc_id: str, content: str, base_version: int) -> Document`
+  - `create_document(content: str, user_id: str) -> Document`
+  - `read_document(doc_id: str, user_id: str) -> Document`
+  - `update_document(doc_id: str, content: str, base_version: int, user_id: str) -> Document`
 
 #### 2.2.2 DocumentStore (存储层)
 - **职责**: 内存数据存储和管理
@@ -40,6 +43,14 @@
 - **职责**: 版本控制和冲突检测
 - **核心逻辑**: 乐观并发控制实现
 
+#### 2.2.4 PermissionManager (权限管理)
+- **职责**: 文档权限控制基于用户ID
+- **核心方法**:
+  - `grant_permission(doc_id: str, user_id: str, permission: PermissionType) -> bool`
+  - `revoke_permission(doc_id: str, user_id: str) -> bool`
+  - `check_permission(doc_id: str, user_id: str, operation: str) -> bool`
+  - `list_document_permissions(doc_id: str) -> List[DocumentPermission]`
+
 ## 3. 数据模型设计
 
 ### 3.1 Document 实体
@@ -47,16 +58,35 @@
 class Document:
     id: str              # 文档唯一标识符 (UUID)
     content: str         # 文档内容
+    owner_id: str        # 文档所有者用户ID
     version: int         # 当前版本号 (从1开始)
     created_at: datetime # 创建时间
     updated_at: datetime # 最后更新时间
+    last_editor_id: str  # 最后编辑者用户ID
 ```
 
-### 3.2 异常类型
+### 3.2 Permission 实体
+```python
+class DocumentPermission:
+    id: str              # 权限唯一标识符
+    document_id: str     # 文档ID
+    user_id: str         # 用户ID
+    permission_type: PermissionType  # 权限类型
+    granted_at: datetime # 授权时间
+
+class PermissionType(Enum):
+    READ = "read"        # 只读权限
+    WRITE = "write"      # 编辑权限 (包含读取)
+    ADMIN = "admin"      # 管理权限 (包含所有操作)
+```
+
+### 3.3 异常类型
 ```python
 class DocumentNotFoundError(Exception)
 class VersionConflictError(Exception)
 class InvalidVersionError(Exception)
+class PermissionDeniedError(Exception)
+class InvalidUserIdError(Exception)
 ```
 
 ## 4. API 设计
@@ -68,30 +98,41 @@ Content-Type: application/json
 
 Request:
 {
-    "content": "初始文档内容"
+    "content": "初始文档内容",
+    "user_id": "user_123"
 }
 
 Response:
 {
     "id": "doc_123",
     "content": "初始文档内容",
+    "owner_id": "user_123",
     "version": 1,
     "created_at": "2024-01-01T10:00:00Z",
-    "updated_at": "2024-01-01T10:00:00Z"
+    "updated_at": "2024-01-01T10:00:00Z",
+    "last_editor_id": "user_123"
 }
 ```
 
 ### 4.2 读取文档
 ```
-GET /documents/{doc_id}
+GET /documents/{doc_id}?user_id=user_456
 
 Response:
 {
     "id": "doc_123",
     "content": "文档内容",
+    "owner_id": "user_123",
     "version": 2,
     "created_at": "2024-01-01T10:00:00Z",
-    "updated_at": "2024-01-01T11:00:00Z"
+    "updated_at": "2024-01-01T11:00:00Z",
+    "last_editor_id": "user_123"
+}
+
+Response (权限被拒绝):
+{
+    "error": "PermissionDeniedError",
+    "message": "User user_456 does not have read permission for document doc_123"
 }
 ```
 
@@ -103,22 +144,92 @@ Content-Type: application/json
 Request:
 {
     "content": "新的文档内容",
-    "base_version": 2
+    "base_version": 2,
+    "user_id": "user_456"
 }
 
 Response (成功):
 {
     "id": "doc_123",
     "content": "新的文档内容",
+    "owner_id": "user_123",
     "version": 3,
     "created_at": "2024-01-01T10:00:00Z",
-    "updated_at": "2024-01-01T12:00:00Z"
+    "updated_at": "2024-01-01T12:00:00Z",
+    "last_editor_id": "user_456"
 }
 
 Response (版本冲突):
 {
     "error": "VersionConflictError",
     "message": "Document version mismatch. Current version: 3, provided version: 2"
+}
+
+Response (权限被拒绝):
+{
+    "error": "PermissionDeniedError",
+    "message": "User user_456 does not have write permission for document doc_123"
+}
+```
+
+### 4.4 授予权限
+```
+POST /documents/{doc_id}/permissions
+Content-Type: application/json
+
+Request:
+{
+    "user_id": "user_456",
+    "permission_type": "write",
+    "granted_by": "user_123"
+}
+
+Response:
+{
+    "id": "perm_789",
+    "document_id": "doc_123",
+    "user_id": "user_456",
+    "permission_type": "write",
+    "granted_at": "2024-01-01T12:00:00Z"
+}
+
+Response (权限被拒绝):
+{
+    "error": "PermissionDeniedError",
+    "message": "User user_123 does not have admin permission for document doc_123"
+}
+```
+
+### 4.5 获取文档权限列表
+```
+GET /documents/{doc_id}/permissions?user_id=user_123
+
+Response:
+{
+    "permissions": [
+        {
+            "id": "perm_789",
+            "user_id": "user_456",
+            "permission_type": "write",
+            "granted_at": "2024-01-01T12:00:00Z"
+        }
+    ]
+}
+```
+
+### 4.6 撤销权限
+```
+DELETE /documents/{doc_id}/permissions/{user_id}?granted_by=user_123
+
+Response:
+{
+    "message": "Permission revoked successfully"
+}
+
+Response (权限被拒绝):
+{
+    "error": "PermissionDeniedError",
+    "message": "User user_123 does not have admin permission for document doc_123"
 }
 ```
 
@@ -148,7 +259,35 @@ Response (版本冲突):
 - **错误信息**: 提供详细的冲突信息
 - **重试机制**: 客户端需要重新读取最新版本后重试
 
-### 5.2 线程安全保证
+### 5.2 权限控制策略
+
+#### 5.2.1 权限类型
+1. **READ**: 只读权限，可以查看文档内容
+2. **WRITE**: 编辑权限，可以修改文档内容（包含READ权限）
+3. **ADMIN**: 管理权限，可以管理文档权限和删除文档（包含所有权限）
+
+#### 5.2.2 权限检查流程
+```
+1. 用户请求访问文档 (携带user_id)
+2. 检查user_id是否有效
+3. 检查文档是否存在
+4. 检查用户对文档的权限
+   - 文档所有者 (owner_id): 自动拥有ADMIN权限
+   - 其他用户: 检查DocumentPermission表中的显式权限
+5. 根据操作类型验证权限
+   - 读取操作: 需要READ、WRITE或ADMIN权限
+   - 编辑操作: 需要WRITE或ADMIN权限
+   - 权限管理: 需要ADMIN权限
+6. 执行操作或返回权限拒绝错误
+```
+
+#### 5.2.3 权限继承规则
+- 文档所有者自动拥有ADMIN权限，无需显式授权
+- ADMIN权限包含WRITE和READ权限
+- WRITE权限包含READ权限
+- 无权限的用户无法访问文档
+
+### 5.3 线程安全保证
 - 使用锁机制保护关键操作
 - 原子性更新操作
 - 内存屏障确保可见性
@@ -161,7 +300,11 @@ Response (版本冲突):
    - 文档不存在
    - 无效的版本号
 
-2. **系统错误**
+2. **权限错误**
+   - 权限被拒绝
+   - 无效的用户ID
+
+3. **系统错误**
    - 内存不足
    - 并发访问异常
 

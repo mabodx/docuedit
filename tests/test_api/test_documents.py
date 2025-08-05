@@ -11,7 +11,7 @@ class TestDocumentsAPI:
         async with AsyncClient(app=app, base_url="http://test") as client:
             response = await client.post(
                 "/documents",
-                json={"content": "测试文档内容"}
+                json={"content": "测试文档内容", "user_id": "user_123"}
             )
             
             assert response.status_code == 201
@@ -28,7 +28,7 @@ class TestDocumentsAPI:
         async with AsyncClient(app=app, base_url="http://test") as client:
             response = await client.post(
                 "/documents",
-                json={"content": ""}
+                json={"content": "", "user_id": "user_123"}
             )
             
             assert response.status_code == 422  # 验证错误
@@ -40,12 +40,12 @@ class TestDocumentsAPI:
             # 先创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "测试内容"}
+                json={"content": "测试内容", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             
             # 读取文档
-            response = await client.get(f"/documents/{doc_id}")
+            response = await client.get(f"/documents/{doc_id}?user_id=user_123")
             
             assert response.status_code == 200
             data = response.json()
@@ -57,7 +57,7 @@ class TestDocumentsAPI:
     async def test_read_nonexistent_document(self, clean_store):
         """测试读取不存在的文档"""
         async with AsyncClient(app=app, base_url="http://test") as client:
-            response = await client.get("/documents/nonexistent_id")
+            response = await client.get("/documents/nonexistent_id?user_id=user_123")
             
             assert response.status_code == 404
             data = response.json()
@@ -70,7 +70,7 @@ class TestDocumentsAPI:
             # 先创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "初始内容"}
+                json={"content": "初始内容", "user_id": "user_123"}
             )
             doc_data = create_response.json()
             doc_id = doc_data["id"]
@@ -81,7 +81,8 @@ class TestDocumentsAPI:
                 f"/documents/{doc_id}",
                 json={
                     "content": "更新后的内容",
-                    "base_version": version
+                    "base_version": version,
+                    "user_id": "user_123"
                 }
             )
             
@@ -98,7 +99,7 @@ class TestDocumentsAPI:
             # 先创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "初始内容"}
+                json={"content": "初始内容", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             
@@ -107,7 +108,8 @@ class TestDocumentsAPI:
                 f"/documents/{doc_id}",
                 json={
                     "content": "更新内容",
-                    "base_version": 999  # 错误的版本号
+                    "base_version": 999,  # 错误的版本号
+                    "user_id": "user_123"
                 }
             )
             
@@ -125,7 +127,8 @@ class TestDocumentsAPI:
                 "/documents/nonexistent_id",
                 json={
                     "content": "内容",
-                    "base_version": 1
+                    "base_version": 1,
+                    "user_id": "user_123"
                 }
             )
             
@@ -140,7 +143,7 @@ class TestDocumentsAPI:
             # 先创建文档
             create_response = await client.post(
                 "/documents",
-                json={"content": "初始内容"}
+                json={"content": "初始内容", "user_id": "user_123"}
             )
             doc_id = create_response.json()["id"]
             
@@ -149,7 +152,8 @@ class TestDocumentsAPI:
                 f"/documents/{doc_id}",
                 json={
                     "content": "更新内容",
-                    "base_version": 0  # 无效版本号
+                    "base_version": 0,  # 无效版本号
+                    "user_id": "user_123"
                 }
             )
             
